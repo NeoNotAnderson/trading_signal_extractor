@@ -3,7 +3,6 @@ import logging
 from pathlib import Path
 from typing import Dict, List, Optional
 from bs4 import BeautifulSoup
-from datetime import datetime
 
 logging.basicConfig(
     level=logging.INFO,
