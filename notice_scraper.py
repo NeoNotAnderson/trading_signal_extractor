@@ -22,12 +22,8 @@ logger = logging.getLogger(__name__)
 class NoticeScraperConfig:
     """Configuration for the notice scraper."""
     BASE_URL = "https://pipeline2.kindermorgan.com/Notices/Notices.aspx?type=C&code=NGPL"
-    NOTICES_MENU_XPATH = "//a[contains(text(), 'Notices')]"
-    CRITICAL_SUBMENU_XPATH = "//a[contains(text(), 'Critical')]"
-    NOTICE_TABLE_XPATH = "//table[contains(@class, 'dgvnotices')]"
-    SUBJECT_LINK_XPATH = "//a[@class='dgvlink']"
-    PRINT_DOWNLOAD_BUTTON_XPATH = "//a[contains(@class, 'printdownloadbtn')] | //button[contains(text(), 'Print/Download')] | //a[contains(text(), 'Print/Download')]"
-    WAIT_TIMEOUT = 10
+    NOTICE_LINK_XPATH = "//td//a[contains(@id, 'lnkbtnDownload')]"
+    WAIT_TIMEOUT = 15
     IMPLICIT_WAIT = 5
 
 
@@ -47,8 +43,12 @@ class NoticeScraper:
             options = webdriver.ChromeOptions()
             options.add_argument("--no-sandbox")
             options.add_argument("--disable-dev-shm-usage")
-            service = Service(ChromeDriverManager().install())
-            self.driver = webdriver.Chrome(service=service, options=options)
+            try:
+                service = Service(ChromeDriverManager().install())
+                self.driver = webdriver.Chrome(service=service, options=options)
+            except Exception as e:
+                logger.warning(f"Failed to use webdriver-manager: {e}, trying direct path")
+                self.driver = webdriver.Chrome(options=options)
             self.driver.implicitly_wait(self.config.IMPLICIT_WAIT)
 
     def _quit_driver(self):
@@ -83,79 +83,54 @@ class NoticeScraper:
         time.sleep(2)
 
     def _navigate_to_critical_notices(self):
-        """Navigate to Critical notices section."""
+        """Wait for the critical notices table to be ready."""
         try:
-            logger.info("Clicking on Notices menu")
-            notices_menu = self._wait_for_element_clickable(
-                (By.XPATH, self.config.NOTICES_MENU_XPATH)
-            )
-            notices_menu.click()
-            time.sleep(1)
-
-            logger.info("Clicking on Critical submenu")
-            critical_submenu = self._wait_for_element_clickable(
-                (By.XPATH, self.config.CRITICAL_SUBMENU_XPATH)
-            )
-            critical_submenu.click()
-            time.sleep(2)
-
-            self._wait_for_element((By.XPATH, self.config.NOTICE_TABLE_XPATH))
-            logger.info("Critical notices table loaded")
+            self._wait_for_element((By.XPATH, self.config.NOTICE_LINK_XPATH), timeout=15)
+            logger.info("Critical notices table ready")
         except TimeoutException as e:
-            logger.error(f"Failed to navigate to critical notices: {e}")
+            logger.error(f"Failed to load notices section: {e}")
             raise
 
     def _get_notice_subjects(self) -> List[Dict]:
         """Extract all notice subjects from the table."""
         notices = []
         try:
-            self._wait_for_element((By.XPATH, self.config.SUBJECT_LINK_XPATH))
-            subject_elements = self.driver.find_elements(By.XPATH, self.config.SUBJECT_LINK_XPATH)
+            self._wait_for_element((By.XPATH, self.config.NOTICE_LINK_XPATH), timeout=15)
+            notice_links = self.driver.find_elements(By.XPATH, self.config.NOTICE_LINK_XPATH)
 
-            logger.info(f"Found {len(subject_elements)} notices")
-            for idx, element in enumerate(subject_elements):
+            logger.info(f"Found {len(notice_links)} notices on page")
+            for idx, link in enumerate(notice_links):
                 try:
-                    subject_text = element.text
-                    notices.append({
-                        "index": idx,
-                        "subject": subject_text,
-                        "element": element
-                    })
-                    logger.debug(f"Notice {idx}: {subject_text}")
-                except StaleElementReferenceException:
-                    logger.warning(f"Stale element at index {idx}")
+                    subject_text = link.text.strip()
+                    if subject_text:
+                        notices.append({
+                            "index": idx,
+                            "subject": subject_text,
+                            "link_element": link
+                        })
+                        logger.debug(f"Notice {idx}: {subject_text}")
+                except Exception as e:
+                    logger.debug(f"Error extracting notice {idx}: {e}")
 
         except TimeoutException:
-            logger.error("Could not find notice subject links")
+            logger.error("Could not find notice links")
 
         return notices
 
-    def _click_notice_subject(self, subject_element):
-        """Click on a notice subject to open its detail page."""
+    def _click_notice_link(self, link_element):
+        """Click on a notice link to open its detail page."""
         try:
-            self.driver.execute_script("arguments[0].scrollIntoView(true);", subject_element)
+            self.driver.execute_script("arguments[0].scrollIntoView(true);", link_element)
             time.sleep(0.5)
-            subject_element.click()
-            time.sleep(2)
-            logger.info(f"Clicked on notice subject")
-        except StaleElementReferenceException:
-            logger.error("Subject element became stale, retrying")
-            raise
-
-    def _click_print_download_button(self):
-        """Click the Print/Download button to open the printable version."""
-        try:
-            logger.info("Looking for Print/Download button")
-            print_button = self._wait_for_element_clickable(
-                (By.XPATH, self.config.PRINT_DOWNLOAD_BUTTON_XPATH)
-            )
-            self.driver.execute_script("arguments[0].scrollIntoView(true);", print_button)
-            time.sleep(0.5)
-            print_button.click()
-            time.sleep(2)
-            logger.info("Clicked Print/Download button")
-        except TimeoutException:
-            logger.error("Could not find Print/Download button")
+            try:
+                link_element.click()
+            except Exception as click_error:
+                logger.debug(f"Standard click failed ({click_error}), trying JavaScript click")
+                self.driver.execute_script("arguments[0].click();", link_element)
+            time.sleep(3)
+            logger.info("Clicked on notice link")
+        except Exception as e:
+            logger.error(f"Failed to click notice link: {e}")
             raise
 
     def _save_notice_html(self, subject: str, notice_index: int) -> str:
@@ -207,21 +182,28 @@ class NoticeScraper:
             if max_notices:
                 notices = notices[:max_notices]
 
-            for notice in notices:
+            for i, notice in enumerate(notices):
                 try:
-                    logger.info(f"Processing notice {notice['index']}: {notice['subject']}")
+                    logger.info(f"Processing notice {i+1}/{len(notices)}: {notice['subject']}")
 
-                    self._navigate_to_critical_notices()
+                    notice_links = self.driver.find_elements(By.XPATH, self.config.NOTICE_LINK_XPATH)
+                    if i < len(notice_links):
+                        self._click_notice_link(notice_links[i])
+                        html_path = self._save_notice_html(notice['subject'], i)
+                        self._save_metadata(notice['subject'], i, html_path)
 
-                    subject_links = self.driver.find_elements(By.XPATH, self.config.SUBJECT_LINK_XPATH)
-                    if notice['index'] < len(subject_links):
-                        self._click_notice_subject(subject_links[notice['index']])
-                        self._click_print_download_button()
-                        html_path = self._save_notice_html(notice['subject'], notice['index'])
-                        self._save_metadata(notice['subject'], notice['index'], html_path)
+                        self.driver.back()
+                        time.sleep(2)
+                    else:
+                        logger.warning(f"Notice index {i} out of range")
 
                 except Exception as e:
-                    logger.error(f"Failed to process notice {notice['index']}: {e}")
+                    logger.error(f"Failed to process notice {i}: {e}")
+                    try:
+                        self.driver.back()
+                        time.sleep(2)
+                    except:
+                        pass
                     continue
 
             self._save_metadata_file()
@@ -246,9 +228,12 @@ class NoticeScraper:
             notice = notices[subject_index]
             logger.info(f"Processing notice {subject_index}: {notice['subject']}")
 
-            subject_links = self.driver.find_elements(By.XPATH, self.config.SUBJECT_LINK_XPATH)
-            self._click_notice_subject(subject_links[subject_index])
-            self._click_print_download_button()
+            notice_links = self.driver.find_elements(By.XPATH, self.config.NOTICE_LINK_XPATH)
+            if subject_index >= len(notice_links):
+                logger.error(f"Notice index {subject_index} out of range for current links")
+                return None
+
+            self._click_notice_link(notice_links[subject_index])
             html_path = self._save_notice_html(notice['subject'], subject_index)
             self._save_metadata(notice['subject'], subject_index, html_path)
             self._save_metadata_file()
