@@ -29,6 +29,12 @@ def main():
         help="Directory to store downloaded notices (default: notices)"
     )
     parser.add_argument(
+        "--notice-type",
+        choices=["Critical", "Non-Critical", "Planned Service Outage"],
+        default="Critical",
+        help="Type of notices to fetch (default: Critical)"
+    )
+    parser.add_argument(
         "--max-notices",
         type=int,
         default=None,
@@ -44,8 +50,8 @@ def main():
 
     try:
         if args.action == "fetch":
-            logger.info("Starting notice fetch...")
-            scraper = NoticeScraper(output_dir=args.output_dir)
+            logger.info(f"Starting notice fetch ({args.notice_type})...")
+            scraper = NoticeScraper(output_dir=args.output_dir, notice_type=args.notice_type)
             scraper.fetch_notices(max_notices=args.max_notices)
             logger.info(f"Fetched {len(scraper.metadata)} notices")
 
@@ -61,8 +67,8 @@ def main():
             logger.info(f"Processed {len(signals)} notices")
 
         elif args.action == "fetch-and-parse":
-            logger.info("Starting full pipeline...")
-            scraper = NoticeScraper(output_dir=args.output_dir)
+            logger.info(f"Starting full pipeline ({args.notice_type})...")
+            scraper = NoticeScraper(output_dir=args.output_dir, notice_type=args.notice_type)
             scraper.fetch_notices(max_notices=args.max_notices)
             logger.info(f"Fetched {len(scraper.metadata)} notices")
 

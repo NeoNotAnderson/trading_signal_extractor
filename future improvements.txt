@@ -16,4 +16,7 @@ with current plan, when the script runs, can I do other work? or I have to wait 
 
     For now, the simplest approach is to start the script and grab a coffee—it should be fairly fast since it's only downloading a handful of notices.
 
-    
+possible failure mode:
+1, current url is directly pointing to the critical notice page, if the url is changed in the future, this won't work.
+2, the way it works is completely rely on the anchor link with anchor link with id contains lnkbtnDownload, if changed in the future, it won't work.
+3, current it only supports html, if it's pdf format, it won't work either.  

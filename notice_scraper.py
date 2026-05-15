@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 class NoticeScraperConfig:
     """Configuration for the notice scraper."""
-    BASE_URL = "https://pipeline2.kindermorgan.com/Notices/Notices.aspx?type=C&code=NGPL"
+    BASE_URL = "https://pipeline2.kindermorgan.com/Notices/Notices.aspx?type={notice_type}&code=NGPL"
     NOTICE_LINK_XPATH = "//td//a[contains(@id, 'lnkbtnDownload')]"
     WAIT_TIMEOUT = 15
     IMPLICIT_WAIT = 5
@@ -30,10 +30,11 @@ class NoticeScraperConfig:
 class NoticeScraper:
     """Scrapes notices from Kinder Morgan's electronic bulletin board."""
 
-    def __init__(self, output_dir: str = "notices"):
+    def __init__(self, output_dir: str = "notices", notice_type: str = "Critical"):
         self.config = NoticeScraperConfig()
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(exist_ok=True)
+        self.notice_type = notice_type
         self.metadata: List[Dict] = []
         self.driver: Optional[webdriver.Chrome] = None
 
@@ -77,18 +78,25 @@ class NoticeScraper:
         )
 
     def _navigate_to_landing_page(self):
-        """Navigate to the landing page."""
-        logger.info(f"Navigating to {self.config.BASE_URL}")
-        self.driver.get(self.config.BASE_URL)
+        """Navigate to the notices page for the specified notice type."""
+        type_param = {
+            "Critical": "C",
+            "Non-Critical": "N",
+            "Planned Service Outage": "P"
+        }.get(self.notice_type, "C")
+
+        url = self.config.BASE_URL.format(notice_type=type_param)
+        logger.info(f"Navigating to {self.notice_type} notices: {url}")
+        self.driver.get(url)
         time.sleep(2)
 
-    def _navigate_to_critical_notices(self):
-        """Wait for the critical notices table to be ready."""
+    def _wait_for_notices_table(self):
+        """Wait for the notices table to load."""
         try:
             self._wait_for_element((By.XPATH, self.config.NOTICE_LINK_XPATH), timeout=15)
-            logger.info("Critical notices table ready")
+            logger.info("Notices table loaded successfully")
         except TimeoutException as e:
-            logger.error(f"Failed to load notices section: {e}")
+            logger.error(f"Failed to load notices table: {e}")
             raise
 
     def _get_notice_subjects(self) -> List[Dict]:
@@ -171,11 +179,11 @@ class NoticeScraper:
         logger.info(f"Metadata file saved to {metadata_path}")
 
     def fetch_notices(self, max_notices: Optional[int] = None):
-        """Fetch and download all critical notices."""
+        """Fetch and download notices of the specified type."""
         try:
             self._init_driver()
             self._navigate_to_landing_page()
-            self._navigate_to_critical_notices()
+            self._wait_for_notices_table()
 
             notices = self._get_notice_subjects()
 
@@ -217,7 +225,7 @@ class NoticeScraper:
         try:
             self._init_driver()
             self._navigate_to_landing_page()
-            self._navigate_to_critical_notices()
+            self._wait_for_notices_table()
 
             notices = self._get_notice_subjects()
 
