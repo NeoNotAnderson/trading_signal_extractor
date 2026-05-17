@@ -2,9 +2,11 @@ import re
 import time
 import json
 import logging
+import requests
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional, Dict
+from bs4 import BeautifulSoup
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
@@ -185,7 +187,38 @@ class NoticeScraper:
             logger.error(f"Failed to save notice HTML: {e}")
             raise
 
-    def _save_metadata(self, notice: Dict, html_path: str):
+    def _download_impact_report(self, notice_id: str) -> Optional[str]:
+        """Find the Outage Impact Report PDF link in the current page and download it."""
+        try:
+            soup = BeautifulSoup(self.driver.page_source, "html.parser")
+            pdf_url = None
+            for a in soup.find_all("a", href=True):
+                # Normalize whitespace so "Outage\nImpact Report" matches "Outage Impact Report"
+                text = " ".join(a.get_text().split())
+                if text.lower().startswith("outage impact report"):
+                    pdf_url = a["href"]
+                    break
+
+            if not pdf_url:
+                logger.info(f"No Outage Impact Report link found for notice {notice_id}")
+                return None
+
+            logger.info(f"Downloading impact report PDF: {pdf_url}")
+            response = requests.get(pdf_url, timeout=30)
+            response.raise_for_status()
+
+            pdf_path = self.output_dir / f"{notice_id}_OUTAGE_IMPACT_REPORT.pdf"
+            with open(pdf_path, "wb") as f:
+                f.write(response.content)
+
+            logger.info(f"Saved impact report to {pdf_path}")
+            return str(pdf_path)
+
+        except Exception as e:
+            logger.error(f"Failed to download impact report for notice {notice_id}: {e}")
+            return None
+
+    def _save_metadata(self, notice: Dict, html_path: str, impact_report_path: Optional[str] = None):
         """Save metadata about the downloaded notice."""
         metadata_entry = {
             "notice_id": notice["notice_id"],
@@ -193,8 +226,10 @@ class NoticeScraper:
             "subject": notice["subject"],
             "html_file": html_path,
             "download_date": datetime.now().isoformat(),
-            "source_url": self.config.BASE_URL
+            "source_url": self.config.BASE_URL,
         }
+        if impact_report_path:
+            metadata_entry["impact_report_file"] = impact_report_path
         self.metadata.append(metadata_entry)
         logger.info(f"Metadata saved for notice {notice['notice_id']}")
 
@@ -291,7 +326,10 @@ class NoticeScraper:
                         current_page = notice["page_num"]
                     self._trigger_postback(notice["postback_target"])
                     html_path = self._save_notice_html(notice["notice_id"], notice["notice_type"])
-                    self._save_metadata(notice, html_path)
+                    impact_report_path = None
+                    if "OUTAGE IMPACT REPORT" in notice["subject"].upper():
+                        impact_report_path = self._download_impact_report(notice["notice_id"])
+                    self._save_metadata(notice, html_path, impact_report_path)
                     # After postback the browser is on the detail page; navigate back to correct page for next notice
                     current_page = None
                 except Exception as e:
