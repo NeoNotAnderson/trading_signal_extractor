@@ -1,0 +1,22 @@
+{
+  "notice_id": "46527",
+  "notice_type": "OPERATIONAL ALERT",
+  "html_file": "notices/46527_OPERATIONAL ALERT.html",
+  "header": {
+    "tsp": "6931794-NATURAL GAS PIPELINE CO.",
+    "critical": "Y",
+    "type1": "OPERATIONAL ALERT",
+    "type2": "ADVISORY/DIRECTIONAL NOTICE",
+    "effective": "12/09/2025  4:07:56PM",
+    "end": "03/31/2026 9:00:00am",
+    "post": "12/9/2025 4:07:56 PM",
+    "notice_id": "46527",
+    "req_rsp": "1",
+    "rsp_date": "12/09/2025",
+    "status": "INITIATE",
+    "prior": "",
+    "subject": "LOCATION OFF RATE - SYSTEM WIDE NOTICE"
+  },
+  "body_word_count": 115,
+  "body": "STATION 302 – REPLACE REGULATOR – UPDATE\n\nWEATHER ADVISORY – SYSTEM WIDE\n\n \n\nNatural continues to actively\nmonitor all locations across its system.  Due to the current market area\nweather forecast, anticipated increased market-area demand, and anticipated colder\nthan normal temperatures in the production area, Shippers and Operators are\nreminded that all locations system wide (receipts and deliveries) need to flow\nconsistent with confirmed nominations and no-notice rights.  Natural will post\nand schedule down any supply points that are flowing less than the confirmed\nnomination to a quantity that reflects physical flow.  All services are at risk\nof not being fully scheduled.\n\n \n\nPlease contact your Account\nDirector or Scheduling Representative if you have any questions.\n\n."
+}
