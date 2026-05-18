@@ -46,9 +46,7 @@ CREATE TABLE IF NOT EXISTS notice_locations (
     loc_name            TEXT,
     segment             TEXT,
     compressor_station  TEXT,
-    zone                TEXT,
-    impact_direction    TEXT,
-    is_unavailable      BOOLEAN
+    zone                TEXT
 );
 
 CREATE TABLE IF NOT EXISTS notice_restrictions (
@@ -60,8 +58,7 @@ CREATE TABLE IF NOT EXISTS notice_restrictions (
     restriction_unit    TEXT,
     flow_direction      TEXT,
     start_datetime      DATETIME,
-    end_datetime        DATETIME,
-    nomination_cycle    TEXT
+    end_datetime        DATETIME
 );
 
 CREATE INDEX IF NOT EXISTS idx_notices_type       ON notices(notice_type);
@@ -137,10 +134,10 @@ def insert_notice(
                     """
                     INSERT INTO notice_locations (
                         notice_id, loc_code, loc_name, segment,
-                        compressor_station, zone, impact_direction, is_unavailable
+                        compressor_station, zone
                     ) VALUES (
                         :notice_id, :loc_code, :loc_name, :segment,
-                        :compressor_station, :zone, :impact_direction, :is_unavailable
+                        :compressor_station, :zone
                     )
                     """,
                     locations,
@@ -155,11 +152,11 @@ def insert_notice(
                     INSERT INTO notice_restrictions (
                         notice_id, service_type, restriction_type,
                         restriction_value, restriction_unit,
-                        flow_direction, start_datetime, end_datetime, nomination_cycle
+                        flow_direction, start_datetime, end_datetime
                     ) VALUES (
                         :notice_id, :service_type, :restriction_type,
                         :restriction_value, :restriction_unit,
-                        :flow_direction, :start_datetime, :end_datetime, :nomination_cycle
+                        :flow_direction, :start_datetime, :end_datetime
                     )
                     """,
                     restrictions,

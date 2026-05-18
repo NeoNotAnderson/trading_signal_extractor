@@ -17,19 +17,19 @@ logger = logging.getLogger(__name__)
 
 # ── header field labels as they appear in the EBB HTML ──────────────────────
 _HEADER_LABELS = {
-    "tsp":            re.compile(r"TSP/TSP Name", re.I),
-    "critical":       re.compile(r"Critical\s*:", re.I),
-    "type1":          re.compile(r"Notice Type Desc \(1\)", re.I),
-    "type2":          re.compile(r"Notice Type Desc \(2\)", re.I),
-    "effective":      re.compile(r"Notice Eff Date/Time", re.I),
-    "end":            re.compile(r"Notice End Date/Time", re.I),
-    "post":           re.compile(r"Post Date/Time", re.I),
-    "notice_id":      re.compile(r"Notice ID\s*:", re.I),
-    "req_rsp":        re.compile(r"Reqrd Rsp\s*:", re.I),
-    "rsp_date":       re.compile(r"Rsp Date\s*:", re.I),
-    "status":         re.compile(r"Notice Stat Desc\s*:", re.I),
-    "prior":          re.compile(r"Prior Notice\s*:", re.I),
-    "subject":        re.compile(r"Subject\s*:", re.I),
+    "tsp":                    re.compile(r"TSP/TSP Name", re.I),
+    "critical":               re.compile(r"Critical\s*:", re.I),
+    "type1":                  re.compile(r"Notice Type Desc \(1\)", re.I),
+    "type2":                  re.compile(r"Notice Type Desc \(2\)", re.I),
+    "notice_effective_date":  re.compile(r"Notice Eff Date/Time", re.I),
+    "notice_end_date":        re.compile(r"Notice End Date/Time", re.I),
+    "post_date":              re.compile(r"Post Date/Time", re.I),
+    "notice_id":              re.compile(r"Notice ID\s*:", re.I),
+    "req_rsp":                re.compile(r"Reqrd Rsp\s*:", re.I),
+    "rsp_date":               re.compile(r"Rsp Date\s*:", re.I),
+    "status":                 re.compile(r"Notice Stat Desc\s*:", re.I),
+    "prior_notice_id":        re.compile(r"Prior Notice\s*:", re.I),
+    "subject":                re.compile(r"Subject\s*:", re.I),
 }
 
 _DATETIME_FMTS = [
@@ -119,8 +119,8 @@ def _extract_header(soup: BeautifulSoup) -> Dict:
 
     raw = {k: _find_value(p) for k, p in _HEADER_LABELS.items()}
     # Prior Notice is always a numeric ID — anything else means the field is empty
-    if raw.get("prior") and not re.fullmatch(r"\d+", raw["prior"].strip()):
-        raw["prior"] = ""
+    if raw.get("prior_notice_id") and not re.fullmatch(r"\d+", raw["prior_notice_id"].strip()):
+        raw["prior_notice_id"] = ""
     return raw
 
 
@@ -170,23 +170,6 @@ def _extract_locations(body: str, notice_id: int) -> List[Dict]:
             continue
         seen.add(key)
 
-        # Determine impact direction from surrounding context
-        ctx = body[max(0, m.start() - 200): m.end() + 100].upper()
-        if "RECEIPT" in ctx and "DELIVER" in ctx:
-            direction = "BOTH"
-        elif "RECEIPT" in ctx:
-            direction = "RECEIPT"
-        elif "DELIVER" in ctx:
-            direction = "DELIVERY"
-        else:
-            direction = None
-
-        # Fully unavailable vs. restricted
-        unavail_ctx = body[max(0, m.start() - 300): m.end() + 50].lower()
-        is_unavailable = any(w in unavail_ctx for w in [
-            "unavailable", "shut in", "not available", "will be unavailable"
-        ])
-
         locations.append({
             "notice_id":          notice_id,
             "loc_code":           loc_code,
@@ -194,8 +177,6 @@ def _extract_locations(body: str, notice_id: int) -> List[Dict]:
             "segment":            None,
             "compressor_station": None,
             "zone":               None,
-            "impact_direction":   direction,
-            "is_unavailable":     is_unavailable,
         })
 
     # Compressor stations as constraint points (if no LOC code already covers them)
@@ -224,8 +205,6 @@ def _extract_locations(body: str, notice_id: int) -> List[Dict]:
             "segment":            seg,
             "compressor_station": cs,
             "zone":               zone,
-            "impact_direction":   "CONSTRAINT_POINT",
-            "is_unavailable":     False,
         })
 
     # Zone-level entries (for OFO / Operational Alert with no individual LOC codes)
@@ -242,8 +221,6 @@ def _extract_locations(body: str, notice_id: int) -> List[Dict]:
                 "segment":            None,
                 "compressor_station": None,
                 "zone":               zone,
-                "impact_direction":   "BOTH",
-                "is_unavailable":     False,
             })
 
     return locations
@@ -256,19 +233,6 @@ def _extract_restrictions(body: str, notice_id: int, effective_dt: Optional[str]
     # Direction
     dir_m = _DIRECTION_RE.search(body)
     flow_dir = dir_m.group(1).upper() if dir_m else "ALL"
-
-    # Nomination cycle
-    cycle_map = {
-        "timely": "TIMELY", "evening": "EVENING",
-        "intraday 1": "INTRADAY1", "intraday 2": "INTRADAY2", "intraday 3": "INTRADAY3",
-        "intra-day 1": "INTRADAY1", "intra-day 2": "INTRADAY2", "intra-day 3": "INTRADAY3",
-    }
-    cycle = "ALL"
-    body_lower = body.lower()
-    for term, code in cycle_map.items():
-        if term in body_lower:
-            cycle = code
-            break
 
     # MDQ-percentage restrictions (Maintenance / Force Majeure pattern)
     for m in _MDQ_PCT_RE.finditer(body):
@@ -292,7 +256,6 @@ def _extract_restrictions(body: str, notice_id: int, effective_dt: Optional[str]
                 "flow_direction":    flow_dir,
                 "start_datetime":    effective_dt,
                 "end_datetime":      end_dt,
-                "nomination_cycle":  cycle,
             })
 
         # AOR/ITS / secondary out-of-path typically flagged UNAVAILABLE alongside MDQ restriction
@@ -307,7 +270,6 @@ def _extract_restrictions(body: str, notice_id: int, effective_dt: Optional[str]
                 "flow_direction":    flow_dir,
                 "start_datetime":    effective_dt,
                 "end_datetime":      end_dt,
-                "nomination_cycle":  cycle,
             })
 
     # Hourly-percentage restrictions (OFO / Operational Alert pattern)
@@ -320,14 +282,6 @@ def _extract_restrictions(body: str, notice_id: int, effective_dt: Optional[str]
                 svc = s
                 break
 
-        # Infer cycle from surrounding text
-        local_ctx = body[max(0, m.start() - 400): m.end() + 50].lower()
-        local_cycle = "ALL"
-        for term, code in cycle_map.items():
-            if term in local_ctx:
-                local_cycle = code
-                break
-
         restrictions.append({
             "notice_id":         notice_id,
             "service_type":      svc,
@@ -337,7 +291,6 @@ def _extract_restrictions(body: str, notice_id: int, effective_dt: Optional[str]
             "flow_direction":    "ALL",
             "start_datetime":    effective_dt,
             "end_datetime":      end_dt,
-            "nomination_cycle":  local_cycle,
         })
 
     # Force majeure fully unavailable (no MDQ percentage stated)
@@ -353,7 +306,6 @@ def _extract_restrictions(body: str, notice_id: int, effective_dt: Optional[str]
             "flow_direction":    flow_dir,
             "start_datetime":    effective_dt,
             "end_datetime":      end_dt,
-            "nomination_cycle":  "ALL",
         })
 
     return restrictions
@@ -470,12 +422,12 @@ def parse_notice_html(
         notice_id = 0
 
     # Datetimes
-    effective_dt = _parse_dt(header.get("effective", ""))
-    end_dt       = _parse_dt(header.get("end", ""))
-    post_dt      = _parse_dt(header.get("post", "")) or metadata.get("download_date")
+    effective_dt = _parse_dt(header.get("notice_effective_date", ""))
+    end_dt       = _parse_dt(header.get("notice_end_date", ""))
+    post_dt      = _parse_dt(header.get("post_date", "")) or metadata.get("download_date")
 
     # Prior notice
-    prior_raw = header.get("prior", "").strip()
+    prior_raw = header.get("prior_notice_id", "").strip()
     try:
         prior_id = int(re.sub(r"\D", "", prior_raw)) if prior_raw else None
     except ValueError:

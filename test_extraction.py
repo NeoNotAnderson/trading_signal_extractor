@@ -89,7 +89,7 @@ def main():
     print('='*60)
     for r in results:
         header = r["header"]
-        missing = [k for k, v in header.items() if not v]
+        missing = [k for k, v in header.items() if not v and k != "prior_notice_id"]
         print(
             f"  {r['notice_id']:6s}  {r['notice_type']:30s}  "
             f"words={r['body_word_count']:4d}  "
