@@ -34,7 +34,7 @@ env/
 
 # Data and output
 notices/
-test_notices/
+tests/output/
 trading_signals.json
 *.html
 

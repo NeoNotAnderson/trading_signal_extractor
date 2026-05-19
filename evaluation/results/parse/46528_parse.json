@@ -1,0 +1,92 @@
+{
+  "notice_id": 46528,
+  "notice_type": "OPERATIONAL ALERT",
+  "html_file": "/Users/yugao/Desktop/project/trading_signal_extractor/evaluation/notices/46528_OPERATIONAL ALERT.html",
+  "header": {
+    "tsp": "6931794-NATURAL GAS PIPELINE CO.",
+    "critical": "Y",
+    "type1": "OPERATIONAL ALERT",
+    "type2": "ADVISORY/DIRECTIONAL NOTICE",
+    "notice_effective_date": "12/09/2025  4:10:22PM",
+    "notice_end_date": "02/28/2026 9:00:00am",
+    "post_date": "12/9/2025 4:10:22 PM",
+    "notice_id": "46528",
+    "req_rsp": "1",
+    "rsp_date": "12/09/2025",
+    "status": "INITIATE",
+    "prior_notice_id": "",
+    "subject": "HOURLY TAKES ADVISORY - MARKET DELIVERY"
+  },
+  "body": "HOURLY TAKES ADVISORY – MARKET DELIVERY ZONE\n\nHOURLY TAKES ADVISORY – MARKET\nDELIVERY ZONE \n\n \n\nDue to the impending colder\nweather and current system operating conditions, effective for\n Friday, December\n 12, 2025, at 9:00 am., and continuing until further notice\n, per Natural's\ntariff [GT&C Section 7.4], \nShippers and Point Operators\n are advised\nto \nlimit hourly\n \ntakes\n at \nALL DELIVERY POINTS IN THE MARKET\nDELIVERY ZONE\n.  Additionally, Natural continues to monitor operating\nconditions system wide.  If necessary, Natural will issue Operational Flow\nOrders (OFOs) to address Shipper actions that are \ndetrimental to such\noperating conditions outside the Market Delivery Zone\n.  Should Natural's\nability to provide hourly flexibility decrease, an Operational Flow Order (OFO)\ncondition will occur.\n\n \n\nAs provided in the tariff,\nat each point in the Market Delivery Zone, the hourly rights for each Shipper/Point\nOperator will be limited.  Such hourly rights will be limited by service\npriority and nomination cycle, based on hours remaining in the gas day. \nShippers and Point Operators are responsible for calculating and monitoring\ntheir hourly usage so as not to exceed the limits described herein.\n\n \n\nHourly Rights for Firm\nService – 150%\n\nIncludes Primary and\nSecondary Confirmed Nominations and Unused No-Notice firm service rights\n\n \n\n            \nTimely/Evening\nCycles\n\nLimited to \n6.25% (150% / 24 hours)\n of Firm\nService.  \n\n \n\nIntra-Day 1 Cycle\n\nLimited to the hourly rights computed in the previous\ncycle for Firm Service; plus \n7.895%\n \n(150% / 19 hours)\n of the difference\nof current cycle Firm Service minus prior cycle Firm Service.  \n\n \n\nIntra-Day 2 Cycle\n\nLimited to the hourly rights computed in the previous\ncycle for Firm Service; plus\n 10.00% (150% / 15 hours)\n of the difference\nof current cycle Firm Service minus prior cycle Firm Service.  \n\n \n\nIntra-Day 3 Cycle\n\nLimited to the hourly rights computed in the previous\ncycle for Firm Service, plus \n13.64% (150% / 11 hours)\n of the difference\nof current cycle Firm Service minus prior cycle Firm Service.\n\n \n\n \n\nHourly Rights for\nInterruptible Service – 105%\n\nIncludes Interruptible and\nAOR nominations, as well as POA tolerances\n\n \n\nTimely/Evening\nCycles\n\nLimited to \n4.375% (105% / 24 hours)\n of Interruptible\nService.  \n\n \n\nIntra-Day 1 Cycle\n\nLimited to the hourly rights computed in the previous\ncycle for Interruptible Service; plus\n 5.53%\n \n(105% / 19 hours)\n of\nthe difference of current cycle Interruptible Service minus prior cycle Interruptible\nService.  \n\n \n\n \n\nIntra-Day 2 Cycle\n\nLimited to the hourly rights computed in the previous\ncycle for Interruptible Service; plus \n7.0% (105% / 15 hours)\n of the\ndifference of current cycle Interruptible Service minus prior cycle Interruptible\nService.  \n\n \n\nIntra-Day 3 Cycle\n\nLimited to the hourly rights computed in the previous\ncycle for Interruptible Service; plus \n9.55% (105% / 11 hours)\n of the\ndifference of current cycle Interruptible Service minus prior cycle\nInterruptible Service.\n\n \n\nLimitation on\nNominations in All Cycles for Firm and Interruptible Service\n\n \n\nShippers are advised that nominations should be\nreceived by Timely/Evening Cycle in order to utilize full rights over 24 hours,\nto avoid exceeding the 24 hour ratable hourly takes calculation.  In all\ncases, any first time nominations received on Non-Timely Cycles for full MDQ\nutilization rights, plus any scheduled ITS nominations must conform to the 24\nhour ratable calculation.  Shipper's hourly rights based on firm MDQ, plus\ninterruptible nominations, must be adequate enough to accommodate the\ncalculated hourly rights for the remaining hours of the gas day. \nSpecifically, hourly rights cannot exceed 150% / 24 hours of Shipper's MDQ on\nthe nominated contract, plus 105% / 24 hours of Shipper's interruptible\nnominations.\n\n \n\nIn addition, Natural would\nlike to remind point operators to utilize the Operator Point Reports available\non our website to assist you in monitoring your hourly takes.  These reports\nare available by linking to http://pipeline.kindermorgan.com.  Select NGPL >\nCustomer Activities > Log On > Flowing Gas > Additional Reports >\nNGPL/HRZ > NGPL/HRZ – Hourly Nomination Details.\n\n \n\nPlease contact your Account\nDirector or Scheduling Representative if you have any questions.\n\n.",
+  "information_only": false,
+  "locations": [
+    {
+      "location_index": 0,
+      "notice_id": 46528,
+      "loc_code": null,
+      "loc_name": null,
+      "segment": null,
+      "compressor_station": null,
+      "zone": "Market Delivery Zone",
+      "system": null
+    }
+  ],
+  "restrictions": [
+    {
+      "notice_id": 46528,
+      "location_index": 0,
+      "service_type": "PRIMARY_FIRM",
+      "restriction_type": "HOURLY_LIMIT_PCT",
+      "restriction_value": 150.0,
+      "restriction_unit": "PCT_HOURLY",
+      "flow_direction": "OFF_OF_PIPE",
+      "start_datetime": "2025-12-12",
+      "end_datetime": "TBD"
+    },
+    {
+      "notice_id": 46528,
+      "location_index": 0,
+      "service_type": "SECONDARY_FIRM",
+      "restriction_type": "HOURLY_LIMIT_PCT",
+      "restriction_value": 150.0,
+      "restriction_unit": "PCT_HOURLY",
+      "flow_direction": "OFF_OF_PIPE",
+      "start_datetime": "2025-12-12",
+      "end_datetime": "TBD"
+    },
+    {
+      "notice_id": 46528,
+      "location_index": 0,
+      "service_type": "NO_NOTICE",
+      "restriction_type": "HOURLY_LIMIT_PCT",
+      "restriction_value": 150.0,
+      "restriction_unit": "PCT_HOURLY",
+      "flow_direction": "OFF_OF_PIPE",
+      "start_datetime": "2025-12-12",
+      "end_datetime": "TBD"
+    },
+    {
+      "notice_id": 46528,
+      "location_index": 0,
+      "service_type": "INTERRUPTIBLE",
+      "restriction_type": "HOURLY_LIMIT_PCT",
+      "restriction_value": 105.0,
+      "restriction_unit": "PCT_HOURLY",
+      "flow_direction": "OFF_OF_PIPE",
+      "start_datetime": "2025-12-12",
+      "end_datetime": "TBD"
+    },
+    {
+      "notice_id": 46528,
+      "location_index": 0,
+      "service_type": "AOR_ITS",
+      "restriction_type": "HOURLY_LIMIT_PCT",
+      "restriction_value": 105.0,
+      "restriction_unit": "PCT_HOURLY",
+      "flow_direction": "OFF_OF_PIPE",
+      "start_datetime": "2025-12-12",
+      "end_datetime": "TBD"
+    }
+  ],
+  "provenance": "llm_extraction"
+}

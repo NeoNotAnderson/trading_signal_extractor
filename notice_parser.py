@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from bs4 import BeautifulSoup
-from llm_parser import llm_extract_notice
-from llm_validator import validate_notice
+from llm_utils import llm_extract_notice
+from notice_validator import validate_notice
 
 logger = logging.getLogger(__name__)
 
@@ -401,9 +401,29 @@ def _assess_signal_and_validity(
 
 # ── Public parser interface ──────────────────────────────────────────────────
 
+def _fetch_prior_notice(db_conn, prior_id: Optional[int]) -> Optional[Dict]:
+    """Look up a prior notice row from the DB. Returns None if not found or no connection."""
+    if db_conn is None or prior_id is None:
+        return None
+    try:
+        row = db_conn.execute(
+            "SELECT notice_id, notice_type, subject, body_text, is_signal, confidence_score "
+            "FROM notices WHERE notice_id = ?",
+            (prior_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        cols = ["notice_id", "notice_type", "subject", "body_text", "is_signal", "confidence_score"]
+        return dict(zip(cols, row))
+    except Exception as e:
+        logger.warning(f"Failed to fetch prior notice {prior_id}: {e}")
+        return None
+
+
 def parse_notice_html(
     html_file: str,
     metadata: Dict,
+    db_conn=None,
 ) -> Tuple[Dict, List[Dict], List[Dict]]:
     """
     Parse one HTML notice file.
@@ -454,16 +474,20 @@ def parse_notice_html(
     # Agent 1: LLM extraction (with regex fallback)
     llm_result = llm_extract_notice(header, body, notice_id, effective_dt, end_dt)
     if llm_result is not None:
-        locations, restrictions = llm_result
+        locations, restrictions, information_only = llm_result
         provenance_flag = "llm_extraction"
     else:
         locations    = _extract_locations(body, notice_id)
         restrictions = _extract_restrictions(body, notice_id, effective_dt, end_dt)
+        information_only = False
         provenance_flag = "regex_fallback"
 
     # Agent 2: validity / signal assessment
+    prior_notice_row = _fetch_prior_notice(db_conn, prior_id)
     is_signal, confidence, flags = validate_notice(
-        notice_type, status_raw, header, body, locations, restrictions
+        notice_type, status_raw, header, body, locations, restrictions,
+        prior_notice_row=prior_notice_row,
+        information_only=information_only,
     )
     flags.append(provenance_flag)
 
@@ -485,6 +509,7 @@ def parse_notice_html(
         "body_text":          body,
         "outage_report_ref":  outage_m.group(0) if outage_m else None,
         "tariff_section":     tariff_m.group(0) if tariff_m else None,
+        "information_only":   1 if information_only else 0,
         "is_signal":          1 if is_signal else 0,
         "confidence_score":   confidence,
         "validity_flags":     json.dumps(flags),
@@ -528,7 +553,7 @@ class NoticeProcessor:
                 logger.warning(f"HTML file missing: {html_path}")
                 continue
             try:
-                notice_row, locations, restrictions = parse_notice_html(html_path, entry)
+                notice_row, locations, restrictions = parse_notice_html(html_path, entry, db_conn=db_conn)
                 results.append({
                     "notice":       notice_row,
                     "locations":    locations,

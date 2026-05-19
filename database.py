@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS notices (
     body_text           TEXT    NOT NULL,
     outage_report_ref   TEXT,
     tariff_section      TEXT,
+    information_only    BOOLEAN NOT NULL DEFAULT 0,
     is_signal           BOOLEAN,
     confidence_score    REAL,
     validity_flags      TEXT,
@@ -41,16 +42,19 @@ CREATE TABLE IF NOT EXISTS notices (
 
 CREATE TABLE IF NOT EXISTS notice_locations (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    location_index      INTEGER NOT NULL,
     notice_id           INTEGER NOT NULL REFERENCES notices(notice_id),
     loc_code            TEXT,
     loc_name            TEXT,
     segment             TEXT,
     compressor_station  TEXT,
-    zone                TEXT
+    zone                TEXT,
+    system              TEXT
 );
 
 CREATE TABLE IF NOT EXISTS notice_restrictions (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    location_index      INTEGER NOT NULL,
     notice_id           INTEGER NOT NULL REFERENCES notices(notice_id),
     service_type        TEXT    NOT NULL,
     restriction_type    TEXT    NOT NULL,
@@ -69,6 +73,7 @@ CREATE INDEX IF NOT EXISTS idx_locs_notice        ON notice_locations(notice_id)
 CREATE INDEX IF NOT EXISTS idx_locs_loc_code      ON notice_locations(loc_code);
 CREATE INDEX IF NOT EXISTS idx_locs_zone          ON notice_locations(zone);
 CREATE INDEX IF NOT EXISTS idx_restr_notice       ON notice_restrictions(notice_id);
+CREATE INDEX IF NOT EXISTS idx_restr_loc_index    ON notice_restrictions(notice_id, location_index);
 """
 
 
@@ -110,7 +115,7 @@ def insert_notice(
                     response_required, response_due_date,
                     status, prior_notice_id, subject, body_text,
                     outage_report_ref, tariff_section,
-                    is_signal, confidence_score, validity_flags,
+                    information_only, is_signal, confidence_score, validity_flags,
                     source_url, scraped_at, html_file
                 ) VALUES (
                     :notice_id, :tsp_name, :pipeline_code, :is_critical,
@@ -119,7 +124,7 @@ def insert_notice(
                     :response_required, :response_due_date,
                     :status, :prior_notice_id, :subject, :body_text,
                     :outage_report_ref, :tariff_section,
-                    :is_signal, :confidence_score, :validity_flags,
+                    :information_only, :is_signal, :confidence_score, :validity_flags,
                     :source_url, :scraped_at, :html_file
                 )
                 """,
@@ -133,11 +138,11 @@ def insert_notice(
                 conn.executemany(
                     """
                     INSERT INTO notice_locations (
-                        notice_id, loc_code, loc_name, segment,
-                        compressor_station, zone
+                        location_index, notice_id, loc_code, loc_name, segment,
+                        compressor_station, zone, system
                     ) VALUES (
-                        :notice_id, :loc_code, :loc_name, :segment,
-                        :compressor_station, :zone
+                        :location_index, :notice_id, :loc_code, :loc_name, :segment,
+                        :compressor_station, :zone, :system
                     )
                     """,
                     locations,
@@ -150,11 +155,11 @@ def insert_notice(
                 conn.executemany(
                     """
                     INSERT INTO notice_restrictions (
-                        notice_id, service_type, restriction_type,
+                        location_index, notice_id, service_type, restriction_type,
                         restriction_value, restriction_unit,
                         flow_direction, start_datetime, end_datetime
                     ) VALUES (
-                        :notice_id, :service_type, :restriction_type,
+                        :location_index, :notice_id, :service_type, :restriction_type,
                         :restriction_value, :restriction_unit,
                         :flow_direction, :start_datetime, :end_datetime
                     )

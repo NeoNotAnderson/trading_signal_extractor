@@ -1,205 +1,191 @@
 # Trading Signal Extractor
 
-A tool to extract trading signals from gas pipeline notices published on Kinder Morgan's electronic bulletin board (EBB).
+Classifies Kinder Morgan NGPL Electronic Bulletin Board (EBB) notices as trading signals or non-signals. A trading signal is a notice describing a meaningful disruption to gas flow volumes or regional prices — force majeures, capacity constraints, OFOs, and maintenance outages with measurable shipper impact.
 
-## Overview
+For each signal the system extracts: constraint point, affected service types, restriction type and value, effective and end datetimes, and a human-readable audit trail of the scoring logic.
 
-Pipeline operators publish notices describing disruptions to gas flow, including:
-- Planned maintenance outages
-- Unplanned force majeure events
-- Flow curtailments that limit gas transportation
+See `model_card.md` for full system documentation, `design.md` for architecture decisions, and `validity.md` for the scoring rules.
 
-These notices can significantly impact regional gas prices, making them important signals for traders.
+---
 
 ## Architecture
 
-The system consists of three main components:
+```
+notice_scraper.py   — Selenium: downloads HTML notices + metadata from NGPL EBB
+notice_parser.py    — BeautifulSoup: extracts header fields and body text
+llm_utils.py        — Agent 1: LLM extracts locations, restrictions, information_only
+notice_validator.py — Agent 2: deterministic scoring → is_signal, confidence, flags
+database.py         — SQLite: persists notices, locations, restrictions
+main.py             — CLI orchestrator
+```
 
-### 1. Notice Scraper (`notice_scraper.py`)
-- Uses Selenium to automate browser interactions
-- Navigates the Kinder Morgan EBB website
-- Extracts notice subjects from the critical notices table
-- Downloads printable versions of each notice as HTML
-- Maintains metadata about downloaded notices
+**Two-agent design:** Agent 1 (LLM) converts free-text notice bodies into a structured schema. Agent 2 scores that schema using five deterministic validity conditions (VC-1 through VC-5), with one LLM call for curtailment impact sizing (VC-3).
 
-**Key Classes:**
-- `NoticeScraper`: Main scraper orchestrator
-- `NoticeScraperConfig`: Configuration constants
-
-### 2. Notice Parser (`notice_parser.py`)
-- Parses downloaded HTML files using BeautifulSoup
-- Extracts key information:
-  - Notice subject and type
-  - Effective dates
-  - Affected areas/stations
-  - Curtailment/volume impact details
-- Identifies trading signals based on keywords
-- Generates structured reports
-
-**Key Classes:**
-- `NoticeParser`: HTML parsing and signal extraction
-- `NoticeProcessor`: Batch processing of downloaded notices
-
-### 3. Main Pipeline (`main.py`)
-- Command-line interface for the full workflow
-- Supports independent or chained operations
-- Generates trading signals report in JSON format
+---
 
 ## Installation
 
-1. Install dependencies:
 ```bash
 pip install -r requirements.txt
 ```
 
-2. Verify Chrome/Chromium is installed on your system (required for Selenium)
+Requires Chrome/Chromium for Selenium. Set your Anthropic API key:
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+```
+
+---
 
 ## Usage
 
-### Fetch Notices
-Download critical notices from the EBB:
+### Fetch notices from the EBB
 ```bash
-python main.py fetch --output-dir notices --max-notices 10
+python main.py fetch --max-notices 10 --output-dir notices
 ```
 
-### Parse Notices
-Extract trading signals from previously downloaded notices:
+### Parse downloaded notices, write to DB, and save signal report
 ```bash
-python main.py parse --output-dir notices --signal-output trading_signals.json
+python main.py parse --output-dir notices --db notices.db --signal-output trading_signals.json
 ```
 
-### Full Pipeline
-Fetch and parse in one command:
+### Full pipeline (fetch + Agent 1 extraction + Agent 2 validation)
 ```bash
-python main.py fetch-and-parse --max-notices 10
+python main.py fetch-and-parse --max-notices 10 --output-dir notices --db notices.db --signal-output trading_signals.json
 ```
+
+All three actions run the full pipeline including LLM extraction (Agent 1) and signal validation (Agent 2).
+
+**Output locations:**
+- SQLite database: `<output-dir>/<db>` (default: `notices/notices.db`)
+- Signal JSON report: `<signal-output>` path, relative to the working directory (default: `trading_signals.json`)
+
+### Run evaluation on labeled notice set
+```bash
+python evaluation/run_eval.py
+```
+
+---
+
+## Output
+
+### SQLite database (`notices.db`)
+
+Three tables joined by `notice_id` and `location_index`:
+
+| Table | Key fields |
+|---|---|
+| `notices` | `notice_id`, `notice_type`, `status`, `is_signal`, `confidence_score`, `validity_flags` |
+| `notice_locations` | `location_index`, `loc_code`, `compressor_station`, `segment`, `zone`, `system` |
+| `notice_restrictions` | `location_index`, `service_type`, `restriction_type`, `restriction_value`, `start_datetime`, `end_datetime` |
+
+### Signal JSON (`trading_signals.json`)
+
+One entry per notice processed. Key fields:
+
+```json
+{
+  "notice_id": 46624,
+  "notice_type": "CAPACITY CONSTRAINT",
+  "status": "INITIATE",
+  "is_signal": true,
+  "confidence_score": 0.7,
+  "validity_flags": [
+    "VC-2: CAPACITY CONSTRAINT → +0.20",
+    "VC-3: large curtailment impact (AOR + Secondary UNAVAILABLE) → +0.30",
+    "VC-4: specific LOC code(s) or compressor station → +0.10",
+    "VC-5: Henry Hub / Gulf Coast / Louisiana geography → +0.20"
+  ],
+  "locations": [...],
+  "restrictions": [...]
+}
+```
+
+---
+
+## Signal Scoring
+
+Confidence starts at 0.0 and accumulates through five conditions. `is_signal = confidence >= 0.5`.
+
+| Condition | What it checks | Range |
+|---|---|---|
+| VC-1a | `information_only` flag from Agent 1 — suppress retrospective/advisory notices | hard exit |
+| VC-1b | SUPERSEDE materiality — suppress if not materially different from prior | hard exit |
+| VC-1c | TERMINATE inheritance — inherit prior confidence if prior was a signal | hard exit |
+| VC-2 | Notice type: FM/OFO +0.30, Capacity Constraint +0.20, Maintenance +0.10 | 0 to +0.30 |
+| VC-3 | Curtailment impact (LLM): large +0.30, medium +0.20, small +0.10, none −0.20 | −0.20 to +0.30 |
+| VC-4 | Location breadth: system +0.30, zone +0.20, segment +0.15, LOC/CS +0.10, none −0.10 | −0.10 to +0.30 |
+| VC-5 | Geography: Louisiana Zone / Gulf Coast / Henry Hub +0.20, else no adjustment | 0 to +0.20 |
+
+Maximum achievable score: 1.10 (clamped to 1.0).
+
+---
+
+## Evaluation
+
+Labeled evaluation set: `evaluation/notices/` (14 notices spanning all notice types, statuses, and geographies).
+
+Phase 1 results (14 notices):
+
+| Metric | Value |
+|---|---|
+| Precision | 1.00 |
+| Recall | 0.71 |
+| F1 | 0.83 |
+| False positives | 0 |
+| False negatives | 2 |
+
+See `evaluation/Calibration.md` for per-notice breakdown and failure analysis.
+
+---
 
 ## Testing
 
-Run the test suite:
+All test scripts live in `tests/`. Generated output (JSON files) goes to `tests/output/` (git-ignored).
+
 ```bash
-# Test scraper (download 1 notice)
-python test_scraper.py scraper 1
+# Integration: download 1 live notice into tests/output/notices/
+python tests/test_scraper.py scraper 1
 
-# Test parser (process downloaded notices)
-python test_scraper.py parser
+# Parser: process notices downloaded by scraper test
+python tests/test_scraper.py parser
 
-# Validate HTML file
-python test_scraper.py validate path/to/notice.html
+# Full scraper + parser
+python tests/test_scraper.py all 3
 
-# Run all tests
-python test_scraper.py all
+# HTML header/body extraction on saved notices
+python tests/test_extraction.py
+
+# LLM extraction on a single notice (verbose, shows full LLM I/O)
+python tests/test_llm_parser.py
+
+# Validator: runs validate_notice() on all llm_parse_*.json in tests/output/
+python tests/test_validator.py
+
+# Batch evaluation against labeled ground truth (14 notices)
+python evaluation/run_eval.py
 ```
 
-## Output Structure
-
-### Downloaded Notices
-```
-notices/
-├── metadata.json
-├── notice_0_20240514_120000_Subject_Line.html
-├── notice_1_20240514_120015_Subject_Line.html
-└── ...
-```
-
-### Metadata File
-JSON file containing metadata for each downloaded notice:
-```json
-[
-  {
-    "index": 0,
-    "subject": "Notice Subject",
-    "html_file": "notices/notice_0_20240514_120000_Subject.html",
-    "download_date": "2024-05-14T12:00:00",
-    "source_url": "..."
-  }
-]
-```
-
-### Trading Signals Report
-JSON report containing extracted trading signals from notices that match signal keywords:
-```json
-[
-  {
-    "subject": "Notice Subject",
-    "download_date": "2024-05-14T12:00:00",
-    "html_file": "...",
-    "details": {
-      "subject": "...",
-      "effective_date": "...",
-      "affected_areas": [...],
-      "curtailment_info": "...",
-      "notice_type": "Curtailment|Maintenance|Force Majeure|Other"
-    },
-    "trading_signals": {
-      "is_trading_signal": true,
-      "signal_type": "Curtailment",
-      "affected_regions": [...],
-      "volume_impact": "...",
-      "effective_date": "..."
-    }
-  }
-]
-```
-
-## Implementation Details
-
-### Web Scraping Flow
-1. Navigate to base URL (Notices page)
-2. Click "Notices" menu → "Critical" submenu
-3. Wait for notices table to load
-4. Extract all subject links from table
-5. For each notice:
-   - Click subject link to open notice detail page
-   - Click "Print/Download" button
-   - Save HTML content
-   - Store metadata
-
-### Trading Signal Extraction
-The parser identifies trading signals based on presence of keywords:
-- `curtailment`, `reduction`, `capacity`, `constraint`
-- `force majeure`, `outage`, `shutdown`, `interruption`
-- `limitation`, `volume impact`
-
-### Error Handling
-- Automatic driver initialization/cleanup
-- Timeout handling with configurable wait times
-- Stale element reference recovery
-- Graceful failure logging for individual notices
-- Comprehensive logging throughout the pipeline
+---
 
 ## Configuration
 
-Edit `NoticeScraperConfig` in `notice_scraper.py` to customize:
-- XPath selectors (if website structure changes)
-- Timeouts (adjust for slow networks)
-- Wait strategies
+**Scraper selectors** — if the EBB website structure changes, update XPath constants in `NoticeScraperConfig` in `notice_scraper.py` and validate with:
 
-## Future Enhancements
+```bash
+python test_scraper.py validate path/to/notice.html
+```
 
-- [ ] Support for other pipeline operators beyond Kinder Morgan
-- [ ] Real-time notice monitoring with webhooks
-- [ ] Enhanced NLP-based signal classification
-- [ ] Integration with market data APIs
-- [ ] Database storage for historical notices
-- [ ] Email/Slack alerts for high-impact signals
+**Notice types in scope:** FORCE MAJEURE, CAPACITY CONSTRAINT, OPERATIONAL FLOW ORDER, OPERATIONAL ALERT, MAINTENANCE, STORAGE, OTHER
 
-## Troubleshooting
+**Notice types excluded:** PIPELINE CONDITIONS, REGULATORY, TARIFF, INFORMATIONAL
 
-### "Element not found" errors
-- Increase `WAIT_TIMEOUT` in `NoticeScraperConfig`
-- Check if website structure has changed
-- Verify network connectivity
+---
 
-### Stale element reference
-- Automatically retried; if persistent, may indicate website changes
-- Check if selectors still match current page structure
+## Limitations
 
-### Chrome driver issues
-- Ensure Chrome/Chromium is installed
-- Check webdriver-manager logs for driver download issues
-- Try explicit Chrome path in selenium options if needed
-
-## License
-
-[Your License Here]
+- Scoped to NGPL (Kinder Morgan) only — other operators use different EBB layouts
+- Batch scraping only — no real-time push or continuous monitoring
+- PDF notices are skipped
+- TERMINATE and SUPERSEDE accuracy depends on prior notices being in the database
+- Does not predict price impact or correlate signals with market outcomes
